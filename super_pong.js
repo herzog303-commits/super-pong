@@ -1576,9 +1576,6 @@ function drawMenu() {
   text("SUPER PONG", 200, 100);
 
   setFont(FONT_SLEEK);
-  fill(170, 180, 220);
-  textSize(9);
-  text("STARTS  8-BIT   ·   ENDS  4K", 200, 124);
 
   // The two choices; the chosen one sits in a glowing box
   var selY = menuSel === 1 ? 185 : 222;
