@@ -85,6 +85,12 @@ var dust       = [];    // floating specks of light in the 4K background
 var menuTick   = 0;
 var menuBall   = { x: 60, y: 120, vx: 3.1, vy: 2.2, trail: [] };
 
+// ---------- TOUCH SCREEN ----------
+// Drag a finger on your side of the screen to move your paddle.
+// (With one player, anywhere on the screen works.) Taps press the buttons.
+var touchMode = false;   // turns on after the first tap or click
+var KEY_ROWS  = ["ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ<"];   // on-screen letters; < deletes
+
 // ---------- HIGH SCORES ----------
 var highScores = [];
 var hsInitials = "";
@@ -117,6 +123,47 @@ function hslToRgb(h, s, l) {
 function rainbowFill(hueOffset) {
   var c = hslToRgb((rainbowHue + hueOffset) % 360, 1, 0.6);
   fill(c.r, c.g, c.b);
+}
+
+// =============================================
+//  TOUCH HELPERS
+// =============================================
+// Every finger (or the held mouse button) on the screen right now
+function pointers() {
+  if (typeof touches !== "undefined" && touches.length > 0) return touches;
+  if (mouseDown("leftButton")) return [{ x: mouseX, y: mouseY }];
+  return [];
+}
+
+// Was this box tapped or clicked on this frame?
+function tapped(x, y, w, h) {
+  return mouseWentDown("leftButton") &&
+         mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
+}
+
+function tappedAnywhere() {
+  return mouseWentDown("leftButton");
+}
+
+// Slide a paddle toward a finger, no faster than the paddle is allowed to go
+function slideToward(pad, targetY, spd) {
+  var d = targetY - pad.y;
+  if (Math.abs(d) <= spd) pad.y = targetY;
+  else pad.y += (d > 0 ? 1 : -1) * spd;
+}
+
+// The small pause button at the top of the screen (touch only)
+function overPauseButton(x, y) {
+  return x >= 170 && x <= 230 && y <= 34;
+}
+
+function drawPauseButton() {
+  if (!touchMode) return;
+  noStroke();
+  fill(255, 255, 255, 40);
+  rect(186, 5, 28, 22, 6);
+  fill(255, 255, 255, 190);
+  rect(194, 10, 4, 12); rect(202, 10, 4, 12);
 }
 
 // =============================================
@@ -437,6 +484,14 @@ function updatePaddles() {
     moveAI();
   }
 
+  // Touch: each finger moves the paddle on its side of the screen
+  var ps = pointers();
+  for (var f = 0; f < ps.length; f++) {
+    if (overPauseButton(ps[f].x, ps[f].y)) continue;
+    if (pMode === 1 || ps[f].x < CW / 2) slideToward(p1, ps[f].y, s1);
+    else slideToward(p2, ps[f].y, getPS(p2));
+  }
+
   // Clamp
   var h1 = getPH(p1) / 2;
   if (p1.y < h1)      p1.y = h1;
@@ -740,8 +795,8 @@ function drawTVOff() {
 
   tvFrame++;
 
-  // ENTER / SPACE skips after animation is done
-  if (f >= 80 && (keyWentDown("enter") || keyWentDown("space"))) {
+  // ENTER / SPACE / a tap skips after animation is done
+  if (f >= 80 && (keyWentDown("enter") || keyWentDown("space") || tappedAnywhere())) {
     gState = "highscore";
   }
   // Auto-advance after ~8 seconds of blinking
@@ -1402,12 +1457,13 @@ function drawHUD() {
 
   drawEraBanner();
   setFont(FONT_PLAIN);
+  drawPauseButton();
 
   // Mute indicator
   if (_soundMuted) {
     fill(180, 80, 80);
     textSize(10);
-    text("MUTED (M)", 200, 15);
+    text("MUTED (M)", 200, touchMode ? 42 : 15);
   }
 
   // Turbo shield indicator
@@ -1597,14 +1653,20 @@ function drawMenu() {
   setFont(FONT_SLEEK);
   fill(165, 170, 200);
   textSize(10);
-  text("W / S  moves left paddle", 200, 268);
-  text("UP / DOWN  moves right paddle", 200, 284);
+  if (touchMode) {
+    text("Drag on your side of the screen", 200, 268);
+    text("to move your paddle", 200, 284);
+  } else {
+    text("W / S  moves left paddle", 200, 268);
+    text("UP / DOWN  moves right paddle", 200, 284);
+  }
 
   setFont(FONT_PIXEL);
   textSize(10);
+  var startWords = touchMode ? "TAP A MODE TO START" : "PRESS ENTER TO START";
   if (menuTick % 40 < 28) {
-    fill(255, 255, 100, 50); text("PRESS ENTER TO START", 201, 319);
-    fill(255, 255, 100);     text("PRESS ENTER TO START", 200, 318);
+    fill(255, 255, 100, 50); text(startWords, 201, 319);
+    fill(255, 255, 100);     text(startWords, 200, 318);
   }
 
   if (highScores.length > 0) {
@@ -1625,8 +1687,18 @@ function drawMenu() {
   setFont(FONT_PLAIN);
 
   // Start title music on first interaction (browser needs a user gesture for audio)
-  if (keyWentDown("w") || keyWentDown("up") || keyWentDown("s") || keyWentDown("down") || keyWentDown("enter")) {
+  if (keyWentDown("w") || keyWentDown("up") || keyWentDown("s") || keyWentDown("down") || keyWentDown("enter") || tappedAnywhere()) {
     startMenuMusic();
+  }
+  // Touch: tap a mode to start it
+  var tapStart = false;
+  if (tapped(62, 162, 276, 34))      { menuSel = 1; tapStart = true; }
+  else if (tapped(62, 199, 276, 34)) { menuSel = 2; tapStart = true; }
+  else if (tapped(40, 300, 320, 30)) { tapStart = true; }
+  if (tapStart) {
+    pMode = menuSel;
+    initGame();
+    return;
   }
   if (keyWentDown("w") || keyWentDown("up"))   menuSel = 1;
   if (keyWentDown("s") || keyWentDown("down")) menuSel = 2;
@@ -1672,16 +1744,44 @@ function drawHighScore() {
 
   fill(140, 140, 140);
   textSize(12);
-  text("Type A-Z    BACKSPACE to delete", 200, 248);
+  text(touchMode ? "Tap the letters    < deletes" : "Type A-Z    BACKSPACE to delete", 200, 248);
 
   if (hsInitials.length >= 2) {
-    fill(100, 255, 100);
-    textSize(14);
-    text("Press ENTER to save", 200, 270);
+    if (touchMode) {
+      fill(40, 150, 60);   rect(140, 256, 120, 24, 8);
+      fill(255, 255, 255);
+      textSize(14);
+      text("SAVE", 200, 273);
+      if (tapped(140, 256, 120, 24)) { saveScore(); return; }
+    } else {
+      fill(100, 255, 100);
+      textSize(14);
+      text("Press ENTER to save", 200, 270);
+    }
+  }
+
+  // Touch: letters to tap, in place of the score list
+  if (touchMode) {
+    for (var kr = 0; kr < KEY_ROWS.length; kr++) {
+      for (var kc = 0; kc < KEY_ROWS[kr].length; kc++) {
+        var kx = 29 + kc * 38;
+        var ky = 292 + kr * 34;
+        var ch = KEY_ROWS[kr].charAt(kc);
+        fill(ch === "<" ? color(120, 50, 50) : color(45, 45, 60));
+        rect(kx, ky, 36, 30, 6);
+        fill(255, 255, 255);
+        textSize(16);
+        text(ch, kx + 18, ky + 21);
+        if (tapped(kx, ky, 36, 30)) {
+          if (ch === "<") hsInitials = hsInitials.slice(0, -1);
+          else if (hsInitials.length < 3) hsInitials += ch;
+        }
+      }
+    }
   }
 
   // Existing scores
-  if (highScores.length > 0) {
+  if (!touchMode && highScores.length > 0) {
     fill(160, 160, 160);
     textSize(13);
     text("-- TOP SCORES --", 200, 298);
@@ -1725,6 +1825,8 @@ function saveScore() {
 //  MAIN DRAW LOOP
 // =============================================
 function draw() {
+  if (mouseWentDown("leftButton")) touchMode = true;   // first tap or click turns on touch controls
+
   if (gState === "menu") {
     drawMenu();
     return;
@@ -1743,6 +1845,8 @@ function draw() {
   // ---- PLAYING ----
   // Pause toggle — P key  (Mute M is handled in checkCheatCodes to avoid double-fire)
   if (keyWentDown("p")) paused = !paused;
+  else if (paused && tappedAnywhere()) paused = false;                  // tap anywhere to carry on
+  else if (touchMode && tapped(170, 0, 60, 34)) paused = true;         // tap the pause button
 
   if (paused) {
     checkCheatCodes();   // cheats still work while paused
@@ -1765,7 +1869,7 @@ function draw() {
     text("PAUSED", 200, 185);
     fill(160, 160, 160);
     textSize(15);
-    text("Press P to resume", 200, 225);
+    text(touchMode ? "Tap to resume" : "Press P to resume", 200, 225);
     return;
   }
 

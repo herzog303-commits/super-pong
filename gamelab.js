@@ -161,13 +161,38 @@
     window.mouseX = (e.clientX - box.left) * SIZE / box.width;
     window.mouseY = (e.clientY - box.top) * SIZE / box.height;
   }
-  canvas.addEventListener('pointermove', moveMouse);
+  // Every finger on the screen (or the held mouse button) is kept in the
+  // touches list, each with an x and a y, so two people can play at once.
+  var fingers = {};
+  window.touches = [];
+  function listFingers() {
+    window.touches = Object.keys(fingers).map(function (id) { return fingers[id]; });
+  }
+  function spot(e) {
+    var box = canvas.getBoundingClientRect();
+    return { x: (e.clientX - box.left) * SIZE / box.width, y: (e.clientY - box.top) * SIZE / box.height };
+  }
+  function liftFinger(e) {
+    delete fingers[e.pointerId];
+    listFingers();
+    if (window.touches.length === 0) mouseHeld = false;
+  }
+
+  canvas.addEventListener('pointermove', function (e) {
+    moveMouse(e);
+    if (fingers[e.pointerId]) { fingers[e.pointerId] = spot(e); listFingers(); }
+  });
   canvas.addEventListener('pointerdown', function (e) {
     moveMouse(e);
     mouseHeld = true;
     mouseWent = true;
+    fingers[e.pointerId] = spot(e);
+    listFingers();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* keeps the drag if the finger leaves the game */ }
+    e.preventDefault();
   });
-  window.addEventListener('pointerup', function () { mouseHeld = false; });
+  window.addEventListener('pointerup', liftFinger);
+  window.addEventListener('pointercancel', liftFinger);
 
   window.mouseDown = function () { return mouseHeld; };
   window.mouseWentDown = function () { return mouseWent; };

@@ -9,6 +9,7 @@ Open `index.html` in a web browser.
 - Player 1 (left paddle): `W` up, `S` down
 - Player 2 (right paddle): `Up` and `Down` arrows
 - `Enter` starts, `P` pauses, `M` mutes
+- Touch screen: tap a mode to start, then drag a finger on your side of the screen to move your paddle. With one player you can drag anywhere. Tap the small pause button at the top to pause. The typed cheat words need a keyboard.
 
 ## The graphics grow up as you play
 
