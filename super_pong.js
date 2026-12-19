@@ -39,6 +39,12 @@ var rainbowHue = 0;
 // ---------- AI ----------
 var aiWillMiss   = false;
 var aiMissTarget = 50;   // y-position AI deliberately sprints to when missing
+// How good the computer player is. Change these to make it easier or harder.
+var AI_SEE_X     = 200;  // it only starts chasing once the ball crosses this line coming toward it
+var AI_SPEED     = 0.60; // how much of its full paddle speed it uses (1 = all of it)
+var AI_WOBBLE    = 0.85; // how far off the middle of its paddle it aims (0 = perfect, 1 = the very edge)
+var AI_MISS_ODDS = 10;   // it gives up on 1 shot in this many
+var aiAim        = 0;    // this shot's aiming mistake, in pixels
 
 // ---------- PAUSE ----------
 var paused   = false;
@@ -418,6 +424,7 @@ function resetBall() {
   rally        = 0;
   aiWillMiss   = false;
   aiMissTarget = 50;
+  aiAim        = 0;
 
   var dir   = (randomNumber(0, 1) === 0) ? 1 : -1;
   var angle = randomNumber(-25, 25) * Math.PI / 180;
@@ -457,9 +464,16 @@ function moveAI() {
   }
 
   if (!aiWillMiss) {
-    var diff = target.y - p2.y;
-    if (Math.abs(diff) > 3) {
-      p2.y += (diff > 0 ? 1 : -1) * spd * 0.87;
+    if (target.vx > 0 && target.x > AI_SEE_X) {
+      // The ball is coming and close enough to see: chase it, with this shot's aiming mistake
+      var diff = target.y + aiAim - p2.y;
+      if (Math.abs(diff) > 3) {
+        p2.y += (diff > 0 ? 1 : -1) * Math.min(Math.abs(diff), spd * AI_SPEED);
+      }
+    } else {
+      // The ball is going away or still far off: wander back toward the middle
+      var home = CH / 2 - p2.y;
+      if (Math.abs(home) > 3) p2.y += (home > 0 ? 1 : -1) * spd * 0.3;
     }
   } else {
     // Sprint hard to the opposite corner — guaranteed miss
@@ -709,8 +723,12 @@ function onBounce(side) {
   // Only rolls when not already committed to a miss, so the flag
   // can't be overwritten by a subsequent left-bounce before AI acts.
   if (pMode === 1) {
+    if (side === "left") {
+      // A new aiming mistake for each shot coming at the computer
+      aiAim = (randomNumber(-100, 100) / 100) * AI_WOBBLE * getPH(p2) / 2;
+    }
     if (side === "left" && !aiWillMiss) {
-      if (randomNumber(1, 25) === 1) {
+      if (randomNumber(1, AI_MISS_ODDS) === 1) {
         aiWillMiss = true;
         // Pick the opposite corner from the ball so the miss is certain
         aiMissTarget = balls[0].y < CH / 2 ? CH - 30 : 30;
