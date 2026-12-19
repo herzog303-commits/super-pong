@@ -1,7 +1,7 @@
 // =============================================
 // gamelab.js: lets a Code.org Game Lab game run on a plain web page.
 //
-// The game file is NOT changed. This file supplies the drawing, key,
+// This file supplies the drawing, key,
 // mouse and sound commands that Game Lab normally supplies
 // (rect, fill, text, keyDown, playSound and so on), then calls the
 // game's draw() 30 times a second on a 400 x 400 canvas.
@@ -106,10 +106,14 @@
   };
 
   // ---------- words on screen ----------
+  // textFont('Orbitron') picks the lettering; the page must load the font
+  var fontName = 'sans-serif';
+  var BOLD = { Orbitron: '700 ' };    // fonts that should be drawn bold
+  window.textFont = function (name) { fontName = name || 'sans-serif'; };
   window.textSize = function (s) { size = s; };
   window.textAlign = function (h, v) { alignH = h; if (v !== undefined) alignV = v; };
   window.text = function (words, x, y) {
-    ctx.font = size + 'px sans-serif';
+    ctx.font = (BOLD[fontName] || '') + size + 'px "' + fontName + '", sans-serif';
     ctx.textAlign = alignH;
     ctx.textBaseline = alignV === 'center' ? 'middle' : alignV;
     var lines = String(words).split('\n');

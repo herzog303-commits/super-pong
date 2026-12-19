@@ -68,6 +68,23 @@ var ufo          = null;    // alien UFO object for night mode
 var tvFrame    = 0;
 var cursorBlink = 0;
 
+// ---------- GRAPHICS ERAS ----------
+// The game starts out looking old and gets better looking as you play.
+// Every ERA_SCORE points the leader scores, the graphics move up one era.
+var ERA_NAMES  = ["8-BIT", "16-BIT", "32-BIT", "HD", "4K"];
+var ERA_SCORE  = 10;
+var era        = 0;     // 0 = how the game always looked ... 4 = 4K
+var eraFlash   = 0;     // frames left of the "GRAPHICS UPGRADE" banner
+var FONT_PLAIN = "sans-serif";
+var FONT_PIXEL = "Press Start 2P";   // chunky arcade letters
+var FONT_SLEEK = "Orbitron";         // smooth modern letters
+var P1_COL     = { r: 60,  g: 220, b: 255 };  // player 1 is cyan from 16-BIT on
+var P2_COL     = { r: 255, g: 90,  b: 170 };  // player 2 is pink
+var rings      = [];    // shockwave rings when the ball hits a paddle (HD and 4K)
+var dust       = [];    // floating specks of light in the 4K background
+var menuTick   = 0;
+var menuBall   = { x: 60, y: 120, vx: 3.1, vy: 2.2, trail: [] };
+
 // ---------- HIGH SCORES ----------
 var highScores = [];
 var hsInitials = "";
@@ -100,6 +117,41 @@ function hslToRgb(h, s, l) {
 function rainbowFill(hueOffset) {
   var c = hslToRgb((rainbowHue + hueOffset) % 360, 1, 0.6);
   fill(c.r, c.g, c.b);
+}
+
+// =============================================
+//  GRAPHICS ERA HELPERS
+// =============================================
+function setFont(name) {
+  if (typeof textFont === "function") textFont(name);
+}
+
+// Which era should the graphics be in right now?
+function getEra() {
+  var best = Math.max(p1.score, p2.score);
+  return Math.min(ERA_NAMES.length - 1, Math.floor(best / ERA_SCORE));
+}
+
+// The letters get better too: plain, then arcade, then sleek
+function eraFont() {
+  if (era === 0) return FONT_PLAIN;
+  if (era <= 2)  return FONT_PIXEL;
+  return FONT_SLEEK;
+}
+
+// Words with a soft glow behind them (used in HD and 4K)
+function glowText(words, x, y, c, strength) {
+  fill(c.r, c.g, c.b, strength);
+  text(words, x - 2, y); text(words, x + 2, y);
+  text(words, x, y - 2); text(words, x, y + 2);
+  fill(c.r, c.g, c.b);
+  text(words, x, y);
+}
+
+function updateEra() {
+  var now = getEra();
+  if (now > era) eraFlash = 75;
+  era = now;
 }
 
 // =============================================
@@ -335,6 +387,7 @@ function resetBall() {
 }
 
 function initGame() {
+  era = 0; eraFlash = 0; rings = [];
   p1 = { x: 20,  y: 200, score: 0, fireAngle: 0, scorched: false, scorchedTimer: 0 };
   p2 = { x: 380, y: 200, score: 0, fireAngle: 0, scorched: false, scorchedTimer: 0 };
   stopMenuMusic();   // stop title screen music
@@ -566,6 +619,16 @@ function onPointScored() {
 }
 
 function onBounce(side) {
+  // HD and 4K: a ring of light where the ball hit the paddle
+  if (era >= 3 && balls.length > 0) {
+    var hit = balls[0];
+    for (var h = 1; h < balls.length; h++) {
+      if (side === "left"  && balls[h].x < hit.x) hit = balls[h];
+      if (side === "right" && balls[h].x > hit.x) hit = balls[h];
+    }
+    rings.push({ x: hit.x, y: hit.y, life: 14 });
+  }
+
   // Rally 30 → split into 3 mega balls
   if (rally === 30 && balls.length === 1) {
     var orig = balls[0];
@@ -701,11 +764,123 @@ function drawBG() {
 }
 
 function drawBlackBG() {
+  if (era >= 1) { drawEraBG(); return; }
   background("black");
   stroke(55, 55, 55);
   strokeWeight(2);
   var y = 8;
   while (y < CH) { line(200, y, 200, y + 12); y += 22; }
+  noStroke();
+}
+
+// A sky that fades from one colour at the top to another at the bottom.
+// Big steps look blocky (32-BIT); small steps look smooth (HD, 4K).
+function fadeBG(step, r1, g1, b1, r2, g2, b2) {
+  noStroke();
+  for (var y = 0; y < CH; y += step) {
+    var t = y / CH;
+    fill(Math.round(r1 + (r2 - r1) * t), Math.round(g1 + (g2 - g1) * t), Math.round(b1 + (b2 - b1) * t));
+    rect(0, y, CW, step);
+  }
+}
+
+// The court for 16-BIT, 32-BIT, HD and 4K
+function drawEraBG() {
+  var y;
+  noStroke();
+
+  if (era === 1) {
+    // 16-BIT: flat colour and chunky blocks
+    background(10, 12, 46);
+    fill(40, 56, 150);
+    rect(0, 0, CW, 4); rect(0, CH - 4, CW, 4);
+    fill(70, 92, 210);
+    y = 8;
+    while (y < CH) { rect(197, y, 6, 12); y += 22; }
+    return;
+  }
+
+  if (era === 2) {
+    // 32-BIT: a blocky colour fade and shaded blocks
+    fadeBG(16, 34, 14, 84, 6, 26, 62);
+    fill(90, 110, 230);
+    rect(0, 0, CW, 4); rect(0, CH - 4, CW, 4);
+    fill(20, 24, 70);
+    rect(0, 4, CW, 2); rect(0, CH - 6, CW, 2);
+    y = 8;
+    while (y < CH) {
+      fill(20, 24, 70);    rect(199, y + 2, 6, 12);
+      fill(120, 140, 255); rect(197, y, 6, 12);
+      fill(190, 200, 255); rect(197, y, 2, 12);
+      y += 22;
+    }
+    return;
+  }
+
+  if (era === 3) {
+    // HD: a smooth fade, a faint grid and a glowing centre line
+    fadeBG(2, 22, 10, 62, 4, 20, 48);
+    stroke(120, 150, 255, 16);
+    strokeWeight(1);
+    for (y = 40; y < CH; y += 40) { line(0, y, CW, y); line(y, 0, y, CH); }
+    noStroke();
+    fill(110, 150, 255, 22); rect(194, 0, 12, CH);
+    fill(140, 180, 255, 45); rect(198, 0, 4, CH);
+    fill(200, 220, 255);
+    y = 8;
+    while (y < CH) { rect(199, y, 2, 12, 1); y += 22; }
+    return;
+  }
+
+  // 4K: slow moving lights, floating specks, a fine grid and a thin bright line
+  fadeBG(2, 16, 8, 52, 2, 14, 36);
+  var k;
+  for (k = 0; k < 3; k++) {
+    var lx = 200 + Math.sin(animTick * 0.006 + k * 2.1) * 170;
+    var ly = 200 + Math.cos(animTick * 0.008 + k * 1.7) * 140;
+    var lc = hslToRgb((200 + k * 55 + animTick * 0.2) % 360, 1, 0.6);
+    fill(lc.r, lc.g, lc.b, 9);  ellipse(lx, ly, 300, 220);
+    fill(lc.r, lc.g, lc.b, 10); ellipse(lx, ly, 200, 140);
+    fill(lc.r, lc.g, lc.b, 12); ellipse(lx, ly, 110, 80);
+  }
+  stroke(150, 190, 255, 11);
+  strokeWeight(1);
+  for (y = 20; y < CH; y += 20) { line(0, y, CW, y); line(y, 0, y, CH); }
+  noStroke();
+  if (dust.length === 0) {
+    for (k = 0; k < 26; k++) {
+      dust.push({ x: randomNumber(0, 400), y: randomNumber(0, 400), sz: randomNumber(1, 3), sp: randomNumber(2, 8) / 20 });
+    }
+  }
+  for (k = 0; k < dust.length; k++) {
+    var d = dust[k];
+    d.y -= d.sp;
+    if (d.y < -4) { d.y = 404; d.x = randomNumber(0, 400); }
+    var tw = 0.5 + 0.5 * Math.sin(animTick * 0.05 + k);
+    fill(200, 225, 255, 20 + 40 * tw); ellipse(d.x, d.y, d.sz * 3, d.sz * 3);
+    fill(255, 255, 255, 90 + 90 * tw); ellipse(d.x, d.y, d.sz, d.sz);
+  }
+  fill(120, 190, 255, 14); rect(190, 0, 20, CH);
+  fill(140, 200, 255, 30); rect(196, 0, 8, CH);
+  fill(230, 245, 255);     rect(199.5, 0, 1, CH);
+}
+
+// Rings of light that grow and fade where the ball hit a paddle
+function drawRings() {
+  noFill();
+  for (var i = rings.length - 1; i >= 0; i--) {
+    var rg = rings[i];
+    var age = 14 - rg.life;
+    stroke(255, 255, 255, rg.life * 14);
+    strokeWeight(era >= 4 ? 1.5 : 2.5);
+    ellipse(rg.x, rg.y, 10 + age * 5, 10 + age * 5);
+    if (era >= 4) {
+      stroke(140, 210, 255, rg.life * 8);
+      ellipse(rg.x, rg.y, 4 + age * 8, 4 + age * 8);
+    }
+    if (!paused) rg.life--;
+    if (rg.life <= 0) rings.splice(i, 1);
+  }
   noStroke();
 }
 
@@ -915,17 +1090,49 @@ function drawPaddle(pad) {
   }
 
   // Scorched paddle — slow red blink until they score
+  var pc = { r: 255, g: 255, b: 255 };
   if (pad.scorched) {
     pad.scorchedTimer++;
     // Full cycle every 50 frames; bright red → dark red
     var pulse = Math.abs(Math.sin(pad.scorchedTimer * 0.063));
     var rr = Math.round(120 + pulse * 135);
-    fill(rr, 0, 0);
-  } else {
-    fill(255, 255, 255);
+    pc = { r: rr, g: 0, b: 0 };
+  } else if (era >= 1) {
+    pc = (pad === p1) ? P1_COL : P2_COL;
   }
+  drawEraPaddle(pad.x, pad.y, ph, pc);
+}
+
+// One paddle, drawn the way the current era draws things
+function drawEraPaddle(cx, cy, ph, pc) {
   noStroke();
-  drawRoundedPaddle(pad.x, pad.y, PW, ph);
+  if (era === 2) {
+    // 32-BIT: a hard shadow
+    fill(0, 0, 0, 130);
+    drawRoundedPaddle(cx + 3, cy + 3, PW, ph);
+  }
+  if (era >= 3) {
+    // HD and 4K: soft light around the paddle
+    var layers = era >= 4 ? 5 : 3;
+    for (var g = layers; g >= 1; g--) {
+      fill(pc.r, pc.g, pc.b, era >= 4 ? 16 : 22);
+      drawRoundedPaddle(cx, cy, PW + g * 6, ph + g * 6);
+    }
+  }
+  fill(pc.r, pc.g, pc.b);
+  drawRoundedPaddle(cx, cy, PW, ph);
+  if (era >= 2) {
+    // a lighter strip so the paddle looks round
+    fill(255, 255, 255, 110);
+    drawRoundedPaddle(cx - 2, cy, 4, ph - 8);
+  }
+  if (era >= 4) {
+    // 4K: a dark edge and a thin bright shine, like polished metal
+    fill(0, 0, 0, 70);
+    drawRoundedPaddle(cx + 3.5, cy, 3, ph - 6);
+    fill(255, 255, 255, 230);
+    drawRoundedPaddle(cx - 2.5, cy, 1.5, ph - 14);
+  }
 }
 
 // =============================================
@@ -983,12 +1190,68 @@ function drawBalls() {
 
     // --- Draw ball ---
     noStroke();
-    if (rally >= 10) {
-      rainbowFill((i * 120) % 360);
-    } else {
-      fill(255, 255, 255);
+    var bc = { r: 255, g: 255, b: 255 };
+    if (rally >= 10) bc = hslToRgb((rainbowHue + (i * 120) % 360) % 360, 1, 0.6);
+    drawEraBall(b, bc);
+  }
+}
+
+// One ball, drawn the way the current era draws things
+function drawEraBall(b, bc) {
+  var d = b.r * 2;
+  var k;
+  if (era <= 0) {
+    fill(bc.r, bc.g, bc.b);
+    ellipse(b.x, b.y, d, d);
+    return;
+  }
+
+  if (era >= 3) {
+    // HD and 4K: a smooth fading tail behind the ball
+    if (!b.et) b.et = [];
+    if (!paused) {
+      b.et.unshift({ x: b.x, y: b.y });
+      if (b.et.length > (era >= 4 ? 16 : 9)) b.et.pop();
     }
-    ellipse(b.x, b.y, b.r * 2, b.r * 2);
+    for (k = b.et.length - 1; k >= 1; k--) {
+      var left = 1 - k / b.et.length;
+      fill(bc.r, bc.g, bc.b, 70 * left);
+      ellipse(b.et[k].x, b.et[k].y, d * (0.4 + 0.6 * left), d * (0.4 + 0.6 * left));
+    }
+    // soft light around the ball
+    var layers = era >= 4 ? 5 : 3;
+    for (k = layers; k >= 1; k--) {
+      fill(bc.r, bc.g, bc.b, era >= 4 ? 18 : 24);
+      ellipse(b.x, b.y, d + k * 7, d + k * 7);
+    }
+  } else {
+    // 16-BIT and 32-BIT: a hard shadow
+    fill(0, 0, 0, 130);
+    ellipse(b.x + 3, b.y + 3, d, d);
+  }
+
+  fill(bc.r, bc.g, bc.b);
+  ellipse(b.x, b.y, d, d);
+
+  if (era >= 2) {
+    // a shine spot so the ball looks round
+    fill(255, 255, 255, 200);
+    ellipse(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.6, b.r * 0.6);
+  }
+  if (era >= 4) {
+    // 4K: a shaded edge and a twinkling star of light
+    fill(0, 0, 0, 45);
+    ellipse(b.x + b.r * 0.25, b.y + b.r * 0.25, b.r * 1.1, b.r * 1.1);
+    fill(bc.r, bc.g, bc.b);
+    ellipse(b.x - b.r * 0.05, b.y - b.r * 0.05, b.r * 1.1, b.r * 1.1);
+    fill(255, 255, 255, 230);
+    ellipse(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.45, b.r * 0.45);
+    var tw = 0.6 + 0.4 * Math.sin(animTick * 0.3);
+    stroke(255, 255, 255, 120 * tw);
+    strokeWeight(1);
+    line(b.x - b.r * 1.9 * tw, b.y, b.x + b.r * 1.9 * tw, b.y);
+    line(b.x, b.y - b.r * 1.9 * tw, b.x, b.y + b.r * 1.9 * tw);
+    noStroke();
   }
 }
 
@@ -1086,27 +1349,48 @@ function drawGhostPaddle() {
   // Mario star pulse — rapid rainbow cycle like invincibility
   var starHue = (animTick * 18) % 360;
   var sc = hslToRgb(starHue, 1, 0.65);
-  fill(sc.r, sc.g, sc.b);
-  noStroke();
-  drawRoundedPaddle(p1.x, p1bY, PW, ph);
+  drawEraPaddle(p1.x, p1bY, ph, sc);
 }
 
 function drawHUD() {
-  fill(255, 255, 255);
-  textSize(28);
+  var pixel = (era === 1 || era === 2);   // arcade letters are wide, so draw them smaller
+  noStroke();
+  setFont(eraFont());
+  textSize(pixel ? 20 : 28);
   textAlign("center");
-  text(p1.score, 100, 35);
-  text(p2.score, 300, 35);
+  if (era === 0) {
+    fill(255, 255, 255);
+    text(p1.score, 100, 35);
+    text(p2.score, 300, 35);
+  } else if (era <= 2) {
+    if (era === 2) {
+      fill(0, 0, 0, 150);
+      text(p1.score, 102, 37);
+      text(p2.score, 302, 37);
+    }
+    fill(P1_COL.r, P1_COL.g, P1_COL.b); text(p1.score, 100, 35);
+    fill(P2_COL.r, P2_COL.g, P2_COL.b); text(p2.score, 300, 35);
+  } else {
+    glowText(p1.score, 100, 35, P1_COL, era >= 4 ? 70 : 50);
+    glowText(p2.score, 300, 35, P2_COL, era >= 4 ? 70 : 50);
+  }
 
   fill(160, 160, 160);
-  textSize(11);
+  textSize(pixel ? 7 : (era >= 3 ? 9 : 11));
   text("P1", 100, 52);
   text(pMode === 1 ? "CPU" : "P2", 300, 52);
+
+  // Which graphics era the game is in (not shown in the first one)
+  if (era >= 1) {
+    fill(150, 160, 200);
+    textSize(pixel ? 6 : 8);
+    text(ERA_NAMES[era], 372, 394);
+  }
 
   if (rally >= 10) {
     var lc = hslToRgb(rainbowHue, 1, 0.65);
     fill(lc.r, lc.g, lc.b);
-    textSize(12);
+    textSize(pixel ? 8 : 12);
     if (rally >= 30) {
       text("MEGA RALLY!  x" + rally, 200, 387);
     } else if (rally >= 20) {
@@ -1115,6 +1399,9 @@ function drawHUD() {
       text("RALLY  x" + rally, 200, 387);
     }
   }
+
+  drawEraBanner();
+  setFont(FONT_PLAIN);
 
   // Mute indicator
   if (_soundMuted) {
@@ -1172,43 +1459,173 @@ function drawHUD() {
   }
 }
 
+// The banner that shows for a moment when the graphics move up an era
+function drawEraBanner() {
+  if (eraFlash <= 0) return;
+  var f = eraFlash;
+  if (!paused) eraFlash--;
+  noStroke();
+  // a quick white flash, like the screen switching over
+  if (f > 63) { fill(255, 255, 255, (f - 63) * 18); rect(0, 0, CW, CH); }
+  // a bar that opens and closes across the middle
+  var open = Math.min(1, (75 - f) / 8, f / 8);
+  var bh = 70 * open;
+  fill(0, 0, 0, 190);
+  rect(0, 200 - bh / 2, CW, bh);
+  var bc = hslToRgb((animTick * 8) % 360, 1, 0.65);
+  fill(bc.r, bc.g, bc.b);
+  rect(0, 200 - bh / 2, CW, 2); rect(0, 200 + bh / 2 - 2, CW, 2);
+  if (open < 1) return;
+  textAlign("center");
+  fill(200, 210, 240);
+  textSize(era <= 2 ? 8 : 10);
+  text("GRAPHICS UPGRADE", 200, 190);
+  textSize(era <= 2 ? 22 : 30);
+  if (era >= 3) glowText(ERA_NAMES[era], 200, 222, bc, 70);
+  else { fill(bc.r, bc.g, bc.b); text(ERA_NAMES[era], 200, 222); }
+}
+
 // =============================================
 //  SCREEN — MENU
 // =============================================
-function drawMenu() {
-  background("black");
-  rainbowHue = (rainbowHue + 2) % 360;
+// The start screen mixes old and new: arcade letters and scanlines
+// on top of glowing light and a neon grid.
+function drawMenuBG() {
+  var y, k;
+  noStroke();
+  // night sky fading to purple at the horizon
+  for (y = 0; y < 250; y += 2) {
+    var t = y / 250;
+    fill(Math.round(8 + 60 * t * t), Math.round(4 + 8 * t), Math.round(26 + 70 * t));
+    rect(0, y, CW, 2);
+  }
+  // floor
+  fill(8, 4, 22);
+  rect(0, 250, CW, 150);
+  // glow along the horizon
+  for (k = 0; k < 6; k++) {
+    fill(255, 70, 190, 26 - k * 4);
+    rect(0, 250 - k * 5, CW, k * 10 + 2);
+  }
+  // neon grid rolling toward you
+  stroke(255, 70, 200, 70);
+  strokeWeight(1);
+  for (k = -12; k <= 12; k++) line(200 + k * 12, 250, 200 + k * 95, 400);
+  var off = (menuTick * 0.015) % 1;
+  for (k = 0; k < 9; k++) {
+    var dd = (k + off) / 9;
+    y = 250 + 150 * dd * dd;
+    stroke(90, 220, 255, 30 + 70 * dd);
+    line(0, y, CW, y);
+  }
+  noStroke();
+}
 
-  var tc = hslToRgb(rainbowHue, 1, 0.65);
-  fill(tc.r, tc.g, tc.b);
-  textSize(42);
-  textAlign("center");
-  text("SUPER PONG", 200, 100);
-
-  textSize(20);
-  fill(menuSel === 1 ? color(255, 220, 0) : color(200, 200, 200));
-  text("1 Player  (vs CPU)", 200, 185);
-
-  fill(menuSel === 2 ? color(255, 220, 0) : color(200, 200, 200));
-  text("2 Players", 200, 222);
-
-  fill(120, 120, 120);
-  textSize(13);
-  text("W / S  moves left paddle", 200, 280);
-  text("UP / DOWN  moves right paddle", 200, 298);
-
-  fill(255, 255, 100);
-  textSize(15);
-  text("Press ENTER to start", 200, 343);
-
-  if (highScores.length > 0) {
-    fill(140, 140, 140);
-    textSize(12);
-    text("-- BEST SCORES --", 200, 370);
-    for (var i = 0; i < Math.min(3, highScores.length); i++) {
-      text(highScores[i].name + "   " + highScores[i].score, 200, 385 + i * 15);
+// A ball that is old and blocky on the left half of the screen
+// and smooth and glowing on the right half.
+function drawMenuBall() {
+  var mb = menuBall;
+  mb.x += mb.vx; mb.y += mb.vy;
+  if (mb.x < 8)   { mb.x = 8;   mb.vx =  Math.abs(mb.vx); }
+  if (mb.x > 392) { mb.x = 392; mb.vx = -Math.abs(mb.vx); }
+  if (mb.y < 8)   { mb.y = 8;   mb.vy =  Math.abs(mb.vy); }
+  if (mb.y > 240) { mb.y = 240; mb.vy = -Math.abs(mb.vy); }
+  mb.trail.unshift({ x: mb.x, y: mb.y });
+  if (mb.trail.length > 12) mb.trail.pop();
+  noStroke();
+  var k, q;
+  for (k = mb.trail.length - 1; k >= 0; k--) {
+    q = mb.trail[k];
+    var left = 1 - k / mb.trail.length;
+    if (q.x < 200) {
+      // old half: square blocks that snap to a chunky grid
+      if (k % 3 === 0) {
+        fill(255, 255, 255, k === 0 ? 255 : 90 * left);
+        rect(Math.floor(q.x / 6) * 6 - 3, Math.floor(q.y / 6) * 6 - 3, 12, 12);
+      }
+    } else {
+      // new half: smooth glowing ball
+      fill(90, 220, 255, 60 * left);
+      ellipse(q.x, q.y, 6 + 10 * left, 6 + 10 * left);
+      if (k === 0) {
+        fill(90, 220, 255, 30); ellipse(q.x, q.y, 34, 34);
+        fill(90, 220, 255, 50); ellipse(q.x, q.y, 24, 24);
+        fill(255, 255, 255);    ellipse(q.x, q.y, 14, 14);
+      }
     }
   }
+}
+
+function drawMenu() {
+  menuTick++;
+  rainbowHue = (rainbowHue + 2) % 360;
+  drawMenuBG();
+  drawMenuBall();
+
+  // Title: arcade letters with a colour-split shadow and a glow
+  var tc = hslToRgb(rainbowHue, 1, 0.65);
+  textAlign("center");
+  setFont(FONT_PIXEL);
+  textSize(30);
+  fill(tc.r, tc.g, tc.b, 40);
+  text("SUPER PONG", 200, 96); text("SUPER PONG", 200, 104);
+  text("SUPER PONG", 196, 100); text("SUPER PONG", 204, 100);
+  fill(255, 0, 170);  text("SUPER PONG", 203, 103);
+  fill(0, 230, 255);  text("SUPER PONG", 198, 98);
+  fill(tc.r, tc.g, tc.b);
+  text("SUPER PONG", 200, 100);
+
+  setFont(FONT_SLEEK);
+  fill(170, 180, 220);
+  textSize(9);
+  text("STARTS  8-BIT   ·   ENDS  4K", 200, 124);
+
+  // The two choices; the chosen one sits in a glowing box
+  var selY = menuSel === 1 ? 185 : 222;
+  noStroke();
+  fill(255, 220, 0, 22); rect(62, selY - 23, 276, 34, 17);
+  fill(255, 220, 0, 40); rect(68, selY - 20, 264, 28, 14);
+  fill(20, 10, 40);      rect(70, selY - 18, 260, 24, 12);
+  textSize(15);
+  fill(menuSel === 1 ? color(255, 220, 0) : color(200, 200, 215));
+  text("1 PLAYER  (VS CPU)", 200, 185);
+  fill(menuSel === 2 ? color(255, 220, 0) : color(200, 200, 215));
+  text("2 PLAYERS", 200, 222);
+  // small arcade arrow next to the choice
+  setFont(FONT_PIXEL);
+  textSize(8);
+  fill(255, 220, 0);
+  if (menuTick % 30 < 20) text(">", 84, selY - 2);
+
+  setFont(FONT_SLEEK);
+  fill(165, 170, 200);
+  textSize(10);
+  text("W / S  moves left paddle", 200, 268);
+  text("UP / DOWN  moves right paddle", 200, 284);
+
+  setFont(FONT_PIXEL);
+  textSize(10);
+  if (menuTick % 40 < 28) {
+    fill(255, 255, 100, 50); text("PRESS ENTER TO START", 201, 319);
+    fill(255, 255, 100);     text("PRESS ENTER TO START", 200, 318);
+  }
+
+  if (highScores.length > 0) {
+    setFont(FONT_SLEEK);
+    fill(170, 175, 205);
+    textSize(9);
+    text("-- BEST SCORES --", 200, 345);
+    for (var i = 0; i < Math.min(3, highScores.length); i++) {
+      if (i === 0) fill(255, 215, 0); else fill(190, 195, 215);
+      text(highScores[i].name + "   " + highScores[i].score, 200, 361 + i * 15);
+    }
+  }
+
+  // old TV scanlines over everything
+  noStroke();
+  fill(0, 0, 0, 46);
+  for (var sy = 0; sy < CH; sy += 4) rect(0, sy, CW, 1);
+  setFont(FONT_PLAIN);
 
   // Start title music on first interaction (browser needs a user gesture for audio)
   if (keyWentDown("w") || keyWentDown("up") || keyWentDown("s") || keyWentDown("down") || keyWentDown("enter")) {
@@ -1335,6 +1752,7 @@ function draw() {
     // Redraw frozen scene without any updates
     drawBG();
     drawParticles();
+    drawRings();
     drawBalls();
     drawPaddle(p1);
     if (cheatDubb) drawGhostPaddle();
@@ -1363,9 +1781,11 @@ function draw() {
     }
   }
   checkCheatCodes();
+  updateEra();            // the graphics level up as the score climbs
   drawBG();               // also calls updateAndDrawUFO() internally
   updateParticles();
   drawParticles();
+  drawRings();
   updatePaddles();
   updateBalls();
   drawBalls();

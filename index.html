@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Super Pong</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
   html, body { margin: 0; height: 100%; background: #111; color: #ccc; font: 14px sans-serif; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
@@ -15,7 +17,11 @@
 <canvas id="game"></canvas>
 <div>Player 1: W and S &nbsp;·&nbsp; Player 2: Up and Down &nbsp;·&nbsp; P pause &nbsp;·&nbsp; M mute</div>
 <div id="errors"></div>
-<!-- gamelab.js supplies the Code.org Game Lab commands; the game file is unchanged -->
+<!-- These two hidden words make the browser load the game's fonts before they are drawn -->
+<div aria-hidden="true" style="position:absolute;left:-999px;top:0">
+  <span style="font-family:'Press Start 2P'">a</span><span style="font:700 12px Orbitron">a</span>
+</div>
+<!-- gamelab.js supplies the Code.org Game Lab commands -->
 <script src="gamelab.js"></script>
 <script src="super_pong.js"></script>
 </body>
